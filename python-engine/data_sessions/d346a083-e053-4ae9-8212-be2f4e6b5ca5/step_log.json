@@ -1,0 +1,18 @@
+[
+  {
+    "version": 1,
+    "tool_name": "drop_columns",
+    "parameters": {
+      "columns": [
+        "column1",
+        "column2",
+        "column3"
+      ]
+    },
+    "rows_affected": 0,
+    "detail": {
+      "dropped": []
+    },
+    "timestamp": "2026-05-05T06:06:46.102219"
+  }
+]

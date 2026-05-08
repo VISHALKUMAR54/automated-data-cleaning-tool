@@ -1,0 +1,499 @@
+AUTOMATED DATA CLEANING TOOL
+Agentic AI-Powered Data Cleaning System
+Full Project Documentation & Implementation Guide
+
+
+
+1. Project Overview
+
+What Are We Building?
+We are building an intelligent, agent-powered web application that helps users clean messy datasets without needing deep technical knowledge. Instead of writing code or knowing pandas, a user simply uploads their file, and the system automatically diagnoses problems, recommends fixes, executes them step by step, and delivers a clean dataset ready to use.
+
+The Core Idea
+Most data cleaning tools either do everything automatically (no control) or require the user to write code (too technical). Our system sits in the middle: the AI acts as a smart assistant that understands the data, explains its decisions, and only executes actions through well-defined tools — giving users both power and clarity.
+
+
+Two Modes of Operation
+
+Who Is This For?
+Data analysts and business users who work with messy spreadsheets daily
+Students and researchers who need clean data but lack coding skills
+Small teams that need a repeatable, shareable data cleaning workflow
+Anyone who currently cleans data manually in Excel — this replaces that
+
+
+2. System Architecture
+
+Component Overview
+The system is made up of five layers that communicate in a defined order. Each layer has a single responsibility, which keeps the codebase clean and maintainable.
+
+
+Data Flow — How a Request Travels
+User uploads a file via the React frontend
+Node.js backend receives the file and runs pre-checks (size, format, encoding)
+If valid, backend sends file to the Python engine for Phase 1 profiling
+Python engine runs all profiling tools and returns a structured JSON report
+Node.js passes the JSON report to the LangGraph supervisor_node, which calls Gemini 1.5 Pro to generate a cleaning plan
+Agent reads the report, generates a human-readable summary and a cleaning plan
+User reviews the plan (Supervised) or approves full run (Automated)
+For each cleaning step: Node.js asks agent which tool to call next, Python engine executes the tool
+State Manager saves each dataset version and step log after every operation
+After all steps, final output is prepared: cleaned file + pipeline JSON export
+
+
+
+3. File Intake & Validation (Gate 0)
+
+Before any profiling or cleaning begins, every uploaded file passes through a strict validation gate. This prevents bad data, crashes, and wasted processing. If a file fails validation, the user is told exactly why — with a clear error message and suggestions.
+
+Step 1 — File Size Check
+Maximum allowed file size: 100 MB (configurable by admin)
+If file exceeds limit: reject immediately with message — 'File too large. Please upload a file under 100 MB or contact support for large file processing.'
+Rationale: Large files can cause memory issues in the Python engine and very long wait times for the user
+
+Step 2 — Format & Extension Check
+Supported formats in v1.0:
+
+Files with unrecognised extensions (e.g. .pdf, .docx, .zip) are rejected immediately
+Extension mismatch detection: if a file is named .csv but contains Excel binary data, it is detected and rejected with an explanation
+
+Step 3 — Encoding Detection
+System auto-detects encoding using the chardet library (Python)
+Supported encodings: UTF-8, UTF-8-BOM, Latin-1, ISO-8859-1, CP1252
+If encoding cannot be reliably detected (confidence < 80%), user is warned and given the option to specify encoding manually or proceed at their own risk
+
+Step 4 — Minimum Content Check
+File must contain at least 1 header row and 2 data rows
+File must contain at least 1 column
+Completely empty files are rejected
+Files where more than 95% of all cells are empty across all columns are flagged with a warning but not rejected — user is asked to confirm they want to proceed
+
+Step 5 — Delimiter Detection (CSV/TSV)
+System auto-detects the delimiter: comma, semicolon, pipe, or tab
+If detection is ambiguous, system shows user the first 5 rows in two proposed delimiter options and asks them to confirm which looks correct
+
+
+Error Messages — Design Principle
+Every rejection must include three things: what went wrong, why it matters, and what the user can do next. Vague errors like 'Upload failed' are never acceptable.
+
+
+4. Phase 1 — Data Profiling (Diagnosis)
+
+Phase 1 runs entirely before the user sees any cleaning options. The goal is to build a complete picture of the dataset so the agent can make smart, context-aware recommendations. The user sees a summary panel once Phase 1 is complete.
+
+
+Profiling Tools (Python Engine)
+Tool 1: get_basic_info()
+Total rows and columns
+Column names and inferred data types
+Estimated memory usage of the dataset
+File encoding and delimiter (from Gate 0 — passed in, not re-detected)
+
+Tool 2: get_head_tail()
+First 5 rows and last 5 rows returned as JSON
+Used by the agent to get a 'feel' for the data before running deeper analysis
+
+Tool 3: analyze_missing_values()
+Missing count per column
+Missing percentage per column
+Pattern classification: Low (<5%), Moderate (5-20%), High (20-50%), Critical (>50%)
+Overall dataset completeness score
+
+Tool 4: detect_duplicates()
+Total exact duplicate rows
+Duplicate percentage
+Sample of 3-5 duplicate row pairs shown to the agent
+
+Tool 5: check_data_types()
+Identifies columns where the inferred type likely differs from the actual type
+Numeric columns stored as strings (e.g. '1,234' or '45.6 kg')
+Date columns stored as plain text
+Boolean columns with inconsistent representations (True/true/1/yes)
+
+Tool 6: analyze_unique_values()
+Unique value count per column
+Classification: ID column (near-unique), Categorical (low unique count), Free text (high unique count, string type)
+Top 5 most frequent values per categorical column
+
+Tool 7: detect_outliers()
+Applied to all numeric columns
+IQR method: flags values below Q1 - 1.5*IQR or above Q3 + 1.5*IQR
+Z-score method: flags values with |z| > 3
+Both methods run and results are compared — agent decides which is more appropriate based on distribution shape
+
+Tool 8: analyze_distribution()
+Skewness score per numeric column
+Kurtosis score per numeric column
+Classification: Normal, Left-skewed, Right-skewed, Bimodal (approximate)
+This output is used by the agent to decide mean vs median for imputation
+
+Tool 9: detect_invalid_entries()
+Negative values in columns that should be strictly positive (age, salary, quantity)
+Email format validation using regex
+Phone number format validation
+Date values that are logically impossible (e.g. birthdate in the future)
+This tool uses heuristics on column names to guess which rules apply
+
+Tool 10: classify_columns()
+Final classification of each column into: Numerical, Categorical, Date/Time, ID, Free Text, Boolean
+This output drives which Phase 2 tools are applicable to each column
+
+Tool 11: check_column_quality()
+Constant columns (only 1 unique value — zero information)
+Near-constant columns (>98% same value)
+Columns with >40% missing data — flagged as 'high risk'
+Columns with extremely high cardinality that are probably ID fields
+
+Phase 1 Output — What the Agent Produces
+After all tools run, the Python engine returns a single structured JSON report. This is fed to the agent in one prompt. The agent returns:
+A plain-language dataset summary (shown in the UI's Insight Panel)
+A prioritised list of issues detected
+A recommended cleaning pipeline — an ordered list of steps with confidence level (High / Medium / Low) and justification for each
+A pre-cleaning Data Quality Score (0-100), calculated from: completeness, consistency, validity, uniqueness
+
+5. Phase 2 — Data Cleaning (Execution)
+
+Phase 2 executes the cleaning plan generated in Phase 1. Every tool is called by the agent, not directly by the user. The agent decides the order, chooses the method, and validates the result after each step. In Supervised Mode, the user approves each step. In Automated Mode, the agent runs all steps sequentially.
+
+A. Structural Cleaning
+
+Tool 1: remove_duplicates()
+Drops exact duplicate rows
+Logs count of rows removed
+Duplicate index positions saved for undo
+
+Tool 2: standardize_column_names()
+Converts all column names to lowercase
+Replaces spaces and special characters with underscores
+Removes leading/trailing whitespace from names
+Example: 'First Name ' becomes 'first_name'
+
+Tool 3: drop_columns(columns: list)
+Drops columns flagged as constant, near-constant, or all-null
+In Supervised Mode, user must confirm before any column is dropped
+User can override and keep any column the agent recommends dropping
+
+B. Missing Value Handling
+
+Tool 4: clean_missing_values(column, method)
+The agent selects the method based on: missing percentage, column type, and distribution shape.
+
+
+Tool 5: group_based_imputation(column, group_by)
+For cases where missing values depend on another column (e.g. salary missing, but we know the department)
+Fills missing values using the median or mode within each group
+Agent identifies candidate group columns from the column classifications
+
+C. Data Type Correction
+
+Tool 6: convert_data_types(column, target_type)
+String to int or float (handles commas, currency symbols, units)
+String to datetime (handles multiple formats: DD/MM/YYYY, MM-DD-YY, ISO 8601, etc.)
+Boolean normalisation: maps True/true/yes/1 and False/false/no/0 to Python bool
+If conversion fails for a subset of values, those cells are flagged as invalid rather than silently dropped
+
+D. Standardisation & Text Cleaning
+
+Tool 7: standardize_data(column)
+Inconsistent text values: 'Male', 'male', 'M', 'MALE' all become 'male'
+Agent clusters similar values and proposes a canonical form — user confirms in Supervised Mode
+Normalises number formats: '1,234.56' and '1234.56' both become 1234.56
+
+Tool 8: clean_text_data(column)
+Strips leading and trailing whitespace
+Removes non-printable characters
+Collapses multiple spaces into one
+Optional lowercase conversion (user controls)
+
+E. Outlier Handling
+
+Tool 9: handle_outliers(column, method)
+Agent recommends a method based on domain heuristics and the column's distribution.
+
+F. Invalid Data Fixing
+
+Tool 10: fix_invalid_entries(column, rule)
+Removes or nullifies values that fail domain-specific rules
+Negative values in age/salary/quantity columns
+Malformed emails (no @ symbol, no domain)
+Future birthdates
+Values outside a user-defined valid range
+
+G. Feature-Specific Cleaning
+
+Tool 11: process_date_columns(column)
+Converts all dates to a single unified format (ISO 8601 by default, user-configurable)
+Extracts features: year, month, day, day_of_week, quarter — added as new columns if user requests
+Handles timezone normalization (converts to UTC if timezone info present)
+
+Tool 12: clean_categorical_data(column)
+Merges rare categories: categories with < 1% frequency can be merged into 'Other'
+Agent proposes merges, user confirms in Supervised Mode
+Fixes mislabelled categories (e.g. 'Femle' corrected to 'Female' using fuzzy matching)
+
+H. Optional ML Preparation
+
+Tool 13: normalize_data(column, method)
+Min-Max scaling: scales values to [0, 1] range
+Z-score standardisation: transforms to mean=0, std=1
+Clearly labelled as optional — agent only suggests this if user indicates ML use case
+Original column is preserved; scaled column added with '_scaled' suffix
+
+I. Final Validation
+
+Tool 14: validate_data()
+Runs after all cleaning steps. Checks:
+No remaining missing values in columns that were cleaned
+No remaining duplicates
+All column types match expected types
+No values outside valid ranges for validated columns
+Row count difference from original is logged and shown
+Produces a post-cleaning Data Quality Score — compared against the pre-cleaning score
+
+
+6. LangGraph Agentic Framework
+
+LangGraph is the core framework that powers the intelligent behaviour of this system. It is a Python library built on top of LangChain that lets you define agents as stateful graphs — where nodes are actions (tool calls, LLM calls) and edges are the conditions that decide what happens next. This is what makes the agent feel like it is thinking step by step rather than just running a fixed script.
+
+
+Where LangGraph Runs
+The LangGraph graph runs entirely inside the Python FastAPI engine — not in Node.js. Node.js calls one FastAPI endpoint to start a graph run, and the graph manages itself from there: calling tools, updating state, waiting for human input, until it reaches a terminal node. Node.js only needs to know when the graph is paused (waiting for user) or finished.
+
+LLM Configuration — Gemini Primary, Grok Fallback
+
+Both models are initialised at startup using LangChain wrappers: ChatGoogleGenerativeAI for Gemini and ChatGroq for Grok. The agent graph holds a reference to the currently active model — swapping the fallback is as simple as updating that reference without restarting the graph.
+
+The Graph — Nodes and Edges
+The LangGraph StateGraph has a single supervisor agent node at the centre, surrounded by tool nodes and conditional edges. Here is the complete node map:
+
+
+Conditional Edges — The Decision Logic
+Edges in LangGraph can be conditional — they examine the current state and decide which node to activate next. These are the key conditional edges in our graph:
+
+
+Graph State — What LangGraph Tracks
+LangGraph uses a TypedDict state schema that is passed between every node and updated after each step. Every node reads from this state and writes back to it. Our state schema:
+
+
+
+Human-in-the-Loop — How Supervised Mode Works in LangGraph
+LangGraph has native support for pausing a graph and waiting for external input using interrupt_before. Here is the exact flow for Supervised Mode:
+supervisor_node decides a cleaning step with Low confidence or the mode is Supervised — routes to human_review_node
+LangGraph calls interrupt_before on human_review_node — graph execution pauses and state is saved to the SQLite checkpointer
+FastAPI returns a 202 response to Node.js with status: waiting_for_human and the pending step details
+Node.js pushes the recommendation to the React frontend via WebSocket
+User sees the step, the agent reasoning, confidence level, and any warnings in the UI
+User clicks Approve, Skip, or Override (with modified parameter values)
+React sends the decision to Node.js, which calls the FastAPI /resume endpoint with user input
+LangGraph resumes the graph from the checkpoint with the user decision injected into state
+human_review_node completes and the graph continues along the appropriate conditional edge
+
+
+Tool Integration — How the LLM Calls Python Tools
+Each cleaning and profiling function is decorated with LangChain @tool. This generates a JSON schema automatically from the function signature and docstring. All tool schemas are passed to Gemini or Grok using bind_tools() in supervisor_node, so the model always knows every available tool and its exact parameters.
+When the LLM decides to call a tool, it returns a structured AIMessage with tool_calls — LangGraph reads this and automatically routes to tool_executor_node
+tool_executor_node uses LangChain ToolNode to execute the call — no manual dispatch code needed
+The tool result is wrapped in a ToolMessage and appended to agent_messages in state
+The agent sees the result of every previous tool call in its message history on every invocation — full context is always maintained
+Tools that fail raise a ToolException — this is caught by tool_executor_node and routed to error_node after 2 retries
+
+Project File Structure for the Python Engine
+
+
+
+7. Agent Design & Prompt Engineering
+
+This section is the most technically important part of the project. The agent's reliability depends entirely on how we structure the prompts, context, and tool call format. Poor prompt design will cause the agent to make bad decisions or produce inconsistent output.
+
+Agent Responsibilities
+Receive the Phase 1 JSON report and produce a structured cleaning plan
+For each cleaning step: decide which tool to call, with which parameters
+After each tool executes: validate the result and decide the next step
+Raise warnings when user choices conflict with data reality
+Answer user questions in natural language about the data and cleaning decisions
+Produce the final explanation summary for the cleaned dataset
+
+Prompt Structure
+Every call to the LLM follows this structure — no free-form prompting:
+
+Context Window Management
+The full profiling JSON is included in every agent call (it is typically < 4,000 tokens)
+Cleaning history is summarised after every 5 steps to avoid context overflow
+Tool results are truncated to key metrics (not full dataframes) before being added to context
+The agent never receives raw data rows — only statistical summaries
+
+Tool Calling Format
+The agent uses structured function calling (not free text). Each tool call must include:
+tool_name: exact name of the Python function to call
+parameters: JSON object matching the function signature
+reason: one sentence explaining why this tool is being called now
+confidence: High / Medium / Low — agent's certainty this is the right action
+
+
+
+8. State Management, Versioning & Undo
+
+Dataset Versioning
+Every cleaning operation that modifies the dataset creates a new version. Versions are stored on the server and referenced by version number.
+
+Undo / Redo System
+Every operation is logged with: tool called, parameters, rows affected, timestamp
+Undo reverts to the previous version (instant — versions are pre-stored)
+Redo re-applies the undone step
+Undo history is unlimited within a session
+If a user undoes 3 steps and then applies a new step, the redo stack is cleared (standard behaviour)
+
+Session Persistence
+Each upload creates a session ID
+Sessions are stored for 24 hours — user can close the browser and resume
+After 24 hours, session data and versions are deleted from the server
+Users can manually save a session checkpoint to a file at any time
+
+Cleaning History Log
+A full cleaning timeline is always visible in the UI showing:
+Step number and timestamp
+Tool called and parameters
+Agent's stated reason for the step
+Result: rows affected, values changed, columns modified
+Undo button for each individual step
+
+
+9. Output & Export System
+
+This is where the platform becomes reusable, not just a one-time cleaning service. We export two things: the cleaned data AND the cleaning recipe.
+
+Export 1 — Cleaned Dataset
+
+Export 2 — Cleaning Pipeline (JSON Recipe)
+This is the key feature that makes the platform reusable. The pipeline export is a JSON file that contains the full sequence of cleaning steps applied, in order, with all parameters.
+
+Format: a JSON array of tool calls, each with: tool_name, parameters, order
+This file can be re-imported into the platform and applied to a new dataset in one click
+Users can share pipeline files with teammates — everyone cleans data the same way
+Power users can edit the JSON directly to customise the pipeline
+The platform provides a 'Pipeline Library' where users can save and name their pipelines
+
+
+Export 3 — Cleaning Report (PDF)
+Summary of all changes made to the dataset
+Before vs After comparison: row count, missing values %, duplicate %, quality score
+Full cleaning history log
+Visualisations: missing value heatmap, outlier plots, distribution charts (before and after)
+Suitable for sharing with stakeholders or including in a data audit trail
+
+
+10. UI / UX Design
+
+Screen 1 — Upload Screen
+Large drag-and-drop zone
+Supported formats listed clearly
+File size limit shown
+Validation feedback is instant: file rejected before any upload completes if extension is wrong
+For Excel: sheet selector shown if file has multiple sheets
+
+Screen 2 — Profiling Results (Insight Panel)
+Agent-generated dataset summary in plain language
+Key metrics shown as cards: rows, columns, missing %, duplicate %, quality score
+Issues list: each issue colour-coded by severity (red = critical, amber = moderate, blue = info)
+Recommended pipeline shown as a numbered, drag-reorderable list
+User chooses mode: Supervised or Automated
+
+Screen 3 — Cleaning Pipeline View
+Progress tracker showing all steps and their status (pending / in progress / done / skipped)
+In Supervised Mode: each step shows the agent's explanation and an Approve / Skip / Override button
+Live execution log scrolls as steps complete
+Data preview table updates in real time after each step
+Undo button always accessible
+
+Screen 4 — Final Dashboard
+Before vs After quality score prominently displayed
+Visualisations: missing value chart, outlier plots, distribution comparisons
+Full cleaning history timeline
+Export buttons: CSV, Excel, JSON, Parquet, Pipeline JSON, PDF Report
+'Apply to new file' button: opens upload screen with current pipeline pre-loaded
+
+Natural Language Chat
+A chat panel is available throughout the cleaning process. The user can ask:
+'Why did you recommend median instead of mean for the salary column?'
+'What percentage of rows were removed?'
+'Can you explain what winsorisation means?'
+'Undo the last 2 steps.'
+'Skip outlier handling and move to the next step.'
+The chat connects directly to the agent. The agent has full context of the dataset and cleaning history in every chat message.
+
+
+11. Error Handling Strategy
+
+Every layer of the system must handle errors gracefully. No error should ever cause a silent failure or leave the user confused about what happened.
+
+Error Categories
+
+Agent Fallback Strategy
+If both Gemini and Grok are unavailable, the system falls back to a rule-based engine that applies a standard cleaning pipeline without agent intelligence. This means the tool is never completely broken — it degrades gracefully.
+Fallback pipeline: remove duplicates → standardise column names → handle missing values (median/mode) → convert data types → validate
+User is informed they are in fallback mode and that AI recommendations are unavailable
+
+
+12. Advanced Features
+
+Data Quality Score
+A single 0-100 score computed from four dimensions, each weighted equally:
+
+'Why?' Explanation Button
+Every recommendation and every completed step has a 'Why?' button. Clicking it sends a request to the agent asking for a two-level explanation:
+Short version (1 sentence): shown inline in the UI
+Detailed version: shown in a modal with statistics, the decision logic, and what would have happened with a different choice
+
+Recommendation Confidence
+Each recommended step is tagged with a confidence level and a reason for that confidence:
+
+Pipeline Library
+Users can save any pipeline with a name and description
+Pipelines are stored per-user account
+Pipelines can be shared via a link or exported as JSON
+The system suggests pipelines from the library if a new file looks similar to a previous file (based on column name matching)
+
+Multi-file Batch Processing (v2.0)
+Planned for a future version: upload multiple files and apply the same pipeline to all of them in one run. Results zipped and downloaded together.
+
+
+13. Tech Stack & Dependencies
+
+
+
+14. Implementation Roadmap
+
+Phase A — Foundation (Weeks 1-2)
+Set up monorepo: React frontend, Node.js backend, Python FastAPI engine
+Implement Gate 0: file upload, size check, format check, encoding detection
+Build all Phase 1 profiling tools (11 tools) in Python
+Test each tool independently with sample datasets
+
+Phase B — Agent Integration (Weeks 3-4)
+Design and finalise the system prompt for the agent
+Integrate Gemini and Grok with LangChain wrappers — implement fallback switching logic
+Build the LangGraph StateGraph: define all nodes, conditional edges, and checkpointer setup
+Test agent with 5 different dataset types (financial, survey, e-commerce, health, HR)
+
+Phase C — State & UI (Weeks 5-6)
+Implement dataset versioning and undo/redo
+Build the React UI: upload screen, insight panel, pipeline view, final dashboard
+Implement the chat panel and natural language commands
+Connect all UI state to the backend API
+
+Phase D — Export & Polish (Week 7)
+Implement all export formats: CSV, Excel, JSON, Parquet
+Implement pipeline JSON export and import
+Implement PDF cleaning report generation
+Build the Pipeline Library feature
+
+Phase E — Testing & Launch (Week 8)
+End-to-end testing with real-world dirty datasets
+Error handling and edge case testing
+Performance testing: target < 10 seconds for profiling a 50MB file
+Docker packaging and deployment
+Internal demo and feedback round
+
+
+
+End of Document

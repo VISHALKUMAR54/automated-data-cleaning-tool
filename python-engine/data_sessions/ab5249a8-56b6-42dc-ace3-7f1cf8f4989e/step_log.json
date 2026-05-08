@@ -1,0 +1,194 @@
+[
+  {
+    "version": 1,
+    "tool_name": "remove_duplicates",
+    "parameters": {},
+    "rows_affected": 50,
+    "detail": {
+      "message": "Removed 50 duplicate rows."
+    },
+    "timestamp": "2026-05-07T15:24:23.155751"
+  },
+  {
+    "version": 2,
+    "tool_name": "standardize_column_names",
+    "parameters": {},
+    "rows_affected": 0,
+    "detail": {
+      "renames": {}
+    },
+    "timestamp": "2026-05-07T15:24:23.196396"
+  },
+  {
+    "version": 3,
+    "tool_name": "clean_missing_values",
+    "parameters": {
+      "column": "name",
+      "method": "drop_rows",
+      "constant_value": null
+    },
+    "rows_affected": 193,
+    "detail": {
+      "missing_before": 193,
+      "missing_after": 0
+    },
+    "timestamp": "2026-05-07T15:24:23.237012"
+  },
+  {
+    "version": 4,
+    "tool_name": "clean_missing_values",
+    "parameters": {
+      "column": "age",
+      "method": "mean",
+      "constant_value": null
+    },
+    "rows_affected": 19,
+    "detail": {
+      "missing_before": 19,
+      "missing_after": 0
+    },
+    "timestamp": "2026-05-07T15:24:23.277797"
+  },
+  {
+    "version": 5,
+    "tool_name": "clean_missing_values",
+    "parameters": {
+      "column": "salary",
+      "method": "mean",
+      "constant_value": null
+    },
+    "rows_affected": 41,
+    "detail": {
+      "missing_before": 41,
+      "missing_after": 0
+    },
+    "timestamp": "2026-05-07T15:24:23.314797"
+  },
+  {
+    "version": 6,
+    "tool_name": "clean_missing_values",
+    "parameters": {
+      "column": "department",
+      "method": "drop_rows",
+      "constant_value": null
+    },
+    "rows_affected": 160,
+    "detail": {
+      "missing_before": 160,
+      "missing_after": 0
+    },
+    "timestamp": "2026-05-07T15:24:23.351969"
+  },
+  {
+    "version": 7,
+    "tool_name": "clean_missing_values",
+    "parameters": {
+      "column": "email",
+      "method": "drop_rows",
+      "constant_value": null
+    },
+    "rows_affected": 202,
+    "detail": {
+      "missing_before": 202,
+      "missing_after": 0
+    },
+    "timestamp": "2026-05-07T15:24:23.385708"
+  },
+  {
+    "version": 8,
+    "tool_name": "convert_data_types",
+    "parameters": {
+      "column": "join_date",
+      "target_type": "datetime"
+    },
+    "rows_affected": 645,
+    "detail": {
+      "failed_conversions": 0
+    },
+    "timestamp": "2026-05-07T15:24:23.419235"
+  },
+  {
+    "version": 9,
+    "tool_name": "handle_outliers",
+    "parameters": {
+      "column": "age",
+      "method": "cap"
+    },
+    "rows_affected": 11,
+    "detail": {
+      "outliers_detected": 11,
+      "lower_bound": -7.5,
+      "upper_bound": 92.5
+    },
+    "timestamp": "2026-05-07T15:24:23.452160"
+  },
+  {
+    "version": 10,
+    "tool_name": "handle_outliers",
+    "parameters": {
+      "column": "salary",
+      "method": "cap"
+    },
+    "rows_affected": 49,
+    "detail": {
+      "outliers_detected": 49,
+      "lower_bound": -30000.0,
+      "upper_bound": 170000.0
+    },
+    "timestamp": "2026-05-07T15:24:23.486670"
+  },
+  {
+    "version": 11,
+    "tool_name": "fix_invalid_entries",
+    "parameters": {
+      "column": "age",
+      "rule": "non_negative",
+      "min_val": 0,
+      "max_val": 120
+    },
+    "rows_affected": 0,
+    "detail": {
+      "entries_nullified": 0
+    },
+    "timestamp": "2026-05-07T15:24:23.519628"
+  },
+  {
+    "version": 12,
+    "tool_name": "standardize_data",
+    "parameters": {
+      "column": "name",
+      "canonical_map": null
+    },
+    "rows_affected": 645,
+    "detail": {
+      "values_standardized": 645
+    },
+    "timestamp": "2026-05-07T15:24:23.550934"
+  },
+  {
+    "version": 13,
+    "tool_name": "standardize_data",
+    "parameters": {
+      "column": "department",
+      "canonical_map": null
+    },
+    "rows_affected": 645,
+    "detail": {
+      "values_standardized": 645
+    },
+    "timestamp": "2026-05-07T15:24:23.581300"
+  },
+  {
+    "version": 14,
+    "tool_name": "standardize_data",
+    "parameters": {
+      "column": "email",
+      "canonical_map": null
+    },
+    "rows_affected": 0,
+    "detail": {
+      "values_standardized": 0
+    },
+    "timestamp": "2026-05-07T15:24:23.611697"
+  }
+]

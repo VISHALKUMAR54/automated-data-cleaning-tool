@@ -1,0 +1,68 @@
+[
+  {
+    "version": 1,
+    "tool_name": "remove_duplicates",
+    "parameters": {},
+    "rows_affected": 50,
+    "detail": {
+      "message": "Removed 50 duplicate rows."
+    },
+    "timestamp": "2026-05-05T14:24:58.100743"
+  },
+  {
+    "version": 2,
+    "tool_name": "standardize_column_names",
+    "parameters": {},
+    "rows_affected": 0,
+    "detail": {
+      "renames": {}
+    },
+    "timestamp": "2026-05-05T14:24:58.346656"
+  },
+  {
+    "version": 3,
+    "tool_name": "drop_columns",
+    "parameters": {
+      "columns": [
+        "id"
+      ]
+    },
+    "rows_affected": 0,
+    "detail": {
+      "dropped": [
+        "id"
+      ]
+    },
+    "timestamp": "2026-05-05T14:24:58.600532"
+  },
+  {
+    "version": 4,
+    "tool_name": "clean_missing_values",
+    "parameters": {
+      "column": "name",
+      "method": "drop_rows",
+      "constant_value": null
+    },
+    "rows_affected": 193,
+    "detail": {
+      "missing_before": 193,
+      "missing_after": 0
+    },
+    "timestamp": "2026-05-05T14:24:58.869901"
+  },
+  {
+    "version": 5,
+    "tool_name": "handle_outliers",
+    "parameters": {
+      "column": "age",
+      "method": "cap"
+    },
+    "rows_affected": 17,
+    "detail": {
+      "outliers_detected": 17,
+      "lower_bound": -9.0,
+      "upper_bound": 95.0
+    },
+    "timestamp": "2026-05-05T14:25:19.469745"
+  }
+]

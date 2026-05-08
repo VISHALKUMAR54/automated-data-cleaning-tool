@@ -1,0 +1,51 @@
+# Node
+node_modules/
+npm-debug.log*
+/dist
+/build
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Backend
+backend/node_modules/
+
+# Python
+venv/
+.env
+**/.env
+.python-version
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+*.egg-info/
+
+# Data
+uploads/
+*.sqlite
+*.db
+checkpoints.db
+*.csv
+payload.json
+test_uploads/
+
+# IDEs
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Misc
+.env.local
+.env.*.local

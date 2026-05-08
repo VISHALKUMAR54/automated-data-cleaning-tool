@@ -1,0 +1,12 @@
+[
+  {
+    "version": 1,
+    "tool_name": "standardize_column_names",
+    "parameters": {},
+    "rows_affected": 0,
+    "detail": {
+      "renames": {}
+    },
+    "timestamp": "2026-05-05T06:08:46.393754"
+  }
+]
